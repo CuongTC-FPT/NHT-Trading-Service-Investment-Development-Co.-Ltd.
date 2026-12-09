@@ -13,6 +13,7 @@ const createLeadsRoutes = require("./routes/leads-routes");
 const createLegalDocumentRoutes = require("./routes/legal-documents-routes");
 const { isMailConfigured } = require("./services/mail-service");
 const createPartnerLogoRoutes = require("./routes/partner-logos-routes");
+const { PUBLIC_PAGES, createPublicPageRoutes } = require("./routes/public-page-routes");
 
 const FRONTEND_ROOT = path.join(__dirname, "..");
 const HTML_ROOT = path.join(FRONTEND_ROOT, "HTML");
@@ -22,24 +23,6 @@ const JS_ROOT = path.join(FRONTEND_ROOT, "js");
 const FONTS_ROOT = path.join(FRONTEND_ROOT, "fonts");
 const PORT = Number(process.env.PORT || 3000);
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
-const PUBLIC_PAGES = [
-  ["/", "weekly", "1.0"],
-  ["/dich-vu.html", "monthly", "0.9"],
-  ["/ke-toan-thue-doanh-nghiep.html", "monthly", "0.8"],
-  ["/ke-toan-ho-kinh-doanh.html", "monthly", "0.8"],
-  ["/thanh-lap-cong-ty.html", "monthly", "0.8"],
-  ["/thay-doi-thong-tin-doanh-nghiep.html", "monthly", "0.8"],
-  ["/giai-the-doanh-nghiep.html", "monthly", "0.8"],
-  ["/mo-ma-so-thue.html", "monthly", "0.8"],
-  ["/mo-cuong-che-hoa-don.html", "monthly", "0.8"],
-  ["/dich-vu-chu-ky-so-va-dich-vu-khac.html", "monthly", "0.8"],
-  ["/soat-xet-bao-cao-tai-chinh.html", "monthly", "0.8"],
-  ["/bang-gia.html", "monthly", "0.9"],
-  ["/thong-tu-phap-luat.html", "weekly", "0.8"],
-  ["/ve-chung-toi.html", "monthly", "0.7"],
-  ["/lien-he.html", "monthly", "0.8"],
-  ["/dieu-khoan.html", "yearly", "0.4"],
-];
 
 function publicBaseUrl(req) {
   return String(process.env.PUBLIC_SITE_URL || process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
@@ -110,10 +93,7 @@ async function start() {
     res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
   });
 
-  app.get(PUBLIC_PAGES.map(([url]) => url), (req, res, next) => {
-    res.set("Link", `<${publicBaseUrl(req)}${req.path}>; rel="canonical"`);
-    next();
-  });
+  app.use(createPublicPageRoutes(publicBaseUrl));
 
   app.get("/healthz", async (_req, res) => {
     try {

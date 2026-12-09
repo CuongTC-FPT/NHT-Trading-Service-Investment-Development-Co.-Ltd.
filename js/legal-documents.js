@@ -193,7 +193,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           <time datetime="${escapeHtml(doc.effectiveDate || doc.issuedDate || "")}">${escapeHtml(formatDate(doc.effectiveDate || doc.issuedDate))}</time>
         </div>
         <p class="legal-document-card__number">${escapeHtml(doc.documentNumber || "Văn bản pháp luật")}</p>
-        <h3><a class="legal-document-card__title-link" href="thong-tu-phap-luat.html?id=${encodeURIComponent(doc.id)}">${escapeHtml(doc.title)}</a></h3>
+        <h3><a class="legal-document-card__title-link" href="/thong-tu-phap-luat?id=${encodeURIComponent(doc.id)}">${escapeHtml(doc.title)}</a></h3>
         <p class="legal-document-card__summary">${escapeHtml(doc.summary || "Nội dung văn bản đang được cập nhật.")}</p>
       </article>`).join("");
     if (!visible.length) {
@@ -218,7 +218,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const doc = data.document;
       document.title = `${doc.title} | NHT`;
       document.querySelector(".legal-results__heading")?.classList.add("legal-results__heading--detail");
-      notice.innerHTML = `<a href="thong-tu-phap-luat.html">← Tất cả thông tư</a>`;
+      notice.innerHTML = `<a href="/thong-tu-phap-luat">← Tất cả thông tư</a>`;
       list.className = "legal-document-detail";
       loadMoreButton.hidden = true;
       list.innerHTML = `

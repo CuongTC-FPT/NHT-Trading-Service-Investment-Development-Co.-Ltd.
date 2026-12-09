@@ -3,7 +3,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const notice = document.getElementById("formNotice");
   const yearEl = document.getElementById("currentYear");
   const header = document.getElementById("main-header");
-  const internalLinks = document.querySelectorAll('a[href$=".html"]');
+  const internalLinks = [...document.querySelectorAll('a[href]')].filter((link) => {
+    const url = new URL(link.href, window.location.href);
+    return url.origin === window.location.origin &&
+      (url.pathname !== window.location.pathname || url.search !== window.location.search) &&
+      !link.hasAttribute("download");
+  });
   const body = document.body;
   const termsModal = document.getElementById("termsModal");
   const termsDialog = termsModal?.querySelector(".terms-modal__dialog");

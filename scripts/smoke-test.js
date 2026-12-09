@@ -14,6 +14,13 @@ async function main() {
   assert.equal(home.headers.get("x-powered-by"), null);
   assert.match(home.headers.get("link") || "", /rel="canonical"/);
 
+  const about = await request("/ve-chung-toi");
+  assert.equal(about.status, 200);
+  assert.match(about.headers.get("link") || "", /\/ve-chung-toi>; rel="canonical"/);
+  const oldAbout = await request("/ve-chung-toi.html?utm_source=old-link");
+  assert.equal(oldAbout.status, 301);
+  assert.equal(oldAbout.headers.get("location"), "/ve-chung-toi?utm_source=old-link");
+
   const health = await request("/healthz");
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { ok: true });
@@ -29,7 +36,11 @@ async function main() {
   assert.equal((await request("/css/fonts.css")).status, 200);
   assert.equal((await request("/fonts/lora-vietnamese-600-normal.woff2")).status, 200);
   assert.equal((await request("/robots.txt")).status, 200);
-  assert.equal((await request("/sitemap.xml")).status, 200);
+  const sitemap = await request("/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  const sitemapXml = await sitemap.text();
+  assert.match(sitemapXml, /\/ve-chung-toi<\/loc>/);
+  assert.doesNotMatch(sitemapXml, /\.html/);
   assert.equal((await request("/api/legal-documents")).status, 200);
   assert.equal((await request("/api/legal-documents/not-a-uuid")).status, 400);
   assert.equal((await request("/api/admin/me")).status, 401);
