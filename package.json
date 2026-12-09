@@ -8,6 +8,7 @@
     "build": "npm run build:fonts && npm run build:css",
     "check": "node scripts/check-assets.js && npm --prefix backend run check",
     "smoke": "node scripts/smoke-test.js",
+    "test:routes": "node --test scripts/public-page-routes-test.js",
     "test:contact": "node --test scripts/contact-test.js"
   },
   "devDependencies": {
