@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const express = require("express");
 const multer = require("multer");
+const { rateLimit } = require("express-rate-limit");
 const { requireAdmin } = require("../middleware/admin-auth");
 const { destroyImage, isCloudinaryConfigured, uploadImage } = require("../services/cloudinary-service");
 const { normalizeLegalDocument, validateLegalDocument } = require("../utils/legal-document");
@@ -26,6 +27,31 @@ module.exports = function createLegalDocumentRoutes(database) {
   const router = express.Router();
   const queryAll = async (sql, params = []) => (await database.query(sql, params)).rows;
   const queryOne = async (sql, params = []) => (await queryAll(sql, params))[0] || null;
+  const configuredLimit = Number(process.env.LEGAL_READS_PER_MINUTE);
+  const publicReadLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: Number.isSafeInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 60,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { ok: false, error: "Bạn đang tra cứu quá nhanh. Vui lòng chờ một lát rồi thử lại." },
+    handler: (req, res, _next, options) => {
+      // Log only the first blocked request in each window to avoid flooding logs.
+      if (req.rateLimit.used === req.rateLimit.limit + 1) {
+        console.warn(JSON.stringify({
+          event: "legal_documents_rate_limit",
+          ip: req.ip,
+          path: req.path,
+        }));
+      }
+      res.status(options.statusCode).json(options.message);
+    },
+  });
+
+  // Share one quota across listing, detail, and HEAD requests. Admin routes are separate.
+  router.get(["/legal-documents", "/legal-documents/:id"], (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    return publicReadLimiter(req, res, next);
+  });
 
   router.get("/legal-documents", async (_req, res, next) => {
     try {

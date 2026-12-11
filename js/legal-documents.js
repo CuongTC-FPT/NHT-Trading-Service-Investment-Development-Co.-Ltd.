@@ -210,11 +210,75 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   renderLoading();
+  let rateLimited = false;
+  const fetchDocuments = async (url) => {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (response.status === 429) {
+      rateLimited = true;
+      const seconds = Number(response.headers.get("Retry-After"));
+      const message = Number.isFinite(seconds) && seconds > 0
+        ? `Bạn đang tra cứu quá nhanh. Vui lòng thử lại sau ${Math.ceil(seconds)} giây.`
+        : "Bạn đang tra cứu quá nhanh. Vui lòng chờ một lát rồi thử lại.";
+      throw new Error(message);
+    }
+    if (!response.ok) throw new Error(data.error || "Không tải được văn bản.");
+    return data;
+  };
+
+  const protectDocument = () => {
+    const protectedContent = list.querySelector("[data-legal-protected]");
+    const copyNotice = document.createElement("p");
+    copyNotice.className = "legal-copy-notice";
+    copyNotice.setAttribute("role", "status");
+    copyNotice.setAttribute("aria-live", "polite");
+    copyNotice.hidden = true;
+    document.body.append(copyNotice);
+    let noticeTimer;
+    const showNotice = () => {
+      window.clearTimeout(noticeTimer);
+      copyNotice.hidden = false;
+      copyNotice.textContent = "Nội dung trên trang chỉ phục vụ tra cứu trực tuyến.";
+      noticeTimer = window.setTimeout(() => { copyNotice.hidden = true; }, 3000);
+    };
+    const isEditable = (target) => target instanceof Element
+      && (target.closest("input, textarea, select") || target.isContentEditable);
+    const selectionTouchesContent = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) return false;
+      for (let index = 0; index < selection.rangeCount; index++) {
+        if (selection.getRangeAt(index).intersectsNode(protectedContent)) return true;
+      }
+      return false;
+    };
+    // Catch selections that start outside the article, including Select All.
+    document.addEventListener("copy", (event) => {
+      if (isEditable(event.target)) return;
+      if (protectedContent.contains(event.target) || selectionTouchesContent()) {
+        event.preventDefault();
+        showNotice();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (isEditable(event.target) || !(event.ctrlKey || event.metaKey)
+        || event.altKey || event.shiftKey || event.key.toLowerCase() !== "c") return;
+      if (protectedContent.contains(event.target) || selectionTouchesContent()) {
+        event.preventDefault();
+        showNotice();
+      }
+    });
+    for (const eventName of ["contextmenu", "selectstart", "dragstart"]) {
+      protectedContent.addEventListener(eventName, (event) => {
+        if (isEditable(event.target)) return;
+        event.preventDefault();
+        if (eventName === "contextmenu") showNotice();
+      });
+    }
+  };
+
   try {
     if (documentId) {
-      const response = await fetch(`/api/legal-documents/${encodeURIComponent(documentId)}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Không tải được văn bản.");
+      const data = await fetchDocuments(`/api/legal-documents/${encodeURIComponent(documentId)}`);
       const doc = data.document;
       document.title = `${doc.title} | NHT`;
       document.querySelector(".legal-results__heading")?.classList.add("legal-results__heading--detail");
@@ -223,19 +287,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       loadMoreButton.hidden = true;
       list.innerHTML = `
         <article>
-          ${doc.imageUrl ? `${responsiveCloudinaryImage(doc.imageUrl, doc.title, { eager: true })} class="legal-document-detail__image" />` : ""}
-          <p class="legal-document-card__number">${escapeHtml([doc.documentNumber, doc.issuingBody].filter(Boolean).join(" · ") || "Thông tin pháp lý")}</p>
-          <h1>${escapeHtml(doc.title)}</h1>
-          <p class="legal-document-detail__summary">${escapeHtml(doc.summary)}</p>
-          <div class="legal-document-detail__content">${window.NHTLegalContent.render(doc.content)}</div>
+          <div data-legal-protected>
+            ${doc.imageUrl ? `${responsiveCloudinaryImage(doc.imageUrl, doc.title, { eager: true })} class="legal-document-detail__image" />` : ""}
+            <p class="legal-document-card__number">${escapeHtml([doc.documentNumber, doc.issuingBody].filter(Boolean).join(" · ") || "Thông tin pháp lý")}</p>
+            <h1>${escapeHtml(doc.title)}</h1>
+            <p class="legal-document-detail__summary">${escapeHtml(doc.summary)}</p>
+            <div class="legal-document-detail__content">${window.NHTLegalContent.render(doc.content)}</div>
+          </div>
           ${doc.sourceUrl ? `<a class="legal-document-detail__source" href="${escapeHtml(doc.sourceUrl)}" target="_blank" rel="noopener noreferrer">Xem văn bản gốc <span aria-hidden="true">→</span></a>` : ""}
         </article>`;
+      protectDocument();
       return;
     }
 
-    const response = await fetch("/api/legal-documents");
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Không tải được văn bản.");
+    const data = await fetchDocuments("/api/legal-documents");
     documents = data.documents || [];
     populateFilters();
     syncOtherAgencyField();
@@ -262,8 +327,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderDocuments();
     });
   } catch (error) {
-    notice.textContent = "Không thể tải văn bản lúc này";
-    list.innerHTML = `<div class="legal-empty legal-empty--error"><h3>Đã xảy ra lỗi kết nối</h3><p>Vui lòng tải lại trang hoặc quay lại sau.</p></div>`;
+    notice.textContent = rateLimited ? "Vui lòng chờ trước khi tra cứu tiếp" : "Không thể tải văn bản lúc này";
+    list.innerHTML = rateLimited
+      ? `<div class="legal-empty legal-empty--error"><h3>Bạn đang tra cứu quá nhanh</h3><p>${escapeHtml(error.message)}</p></div>`
+      : `<div class="legal-empty legal-empty--error"><h3>Đã xảy ra lỗi kết nối</h3><p>Vui lòng tải lại trang hoặc quay lại sau.</p></div>`;
     loadMoreButton.hidden = true;
   }
 });
