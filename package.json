@@ -9,7 +9,8 @@
     "check": "node scripts/check-assets.js && npm --prefix backend run check",
     "smoke": "node scripts/smoke-test.js",
     "test:routes": "node --test scripts/public-page-routes-test.js",
-    "test:contact": "node --test scripts/contact-test.js"
+    "test:contact": "node --test scripts/contact-test.js",
+    "test:legal": "node --test scripts/legal-documents-test.js scripts/legal-content-test.js"
   },
   "devDependencies": {
     "sharp": "^0.35.4",
