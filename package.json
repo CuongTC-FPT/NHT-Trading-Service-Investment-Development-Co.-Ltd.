@@ -10,7 +10,8 @@
     "smoke": "node scripts/smoke-test.js",
     "test:routes": "node --test scripts/public-page-routes-test.js",
     "test:contact": "node --test scripts/contact-test.js",
-    "test:legal": "node --test scripts/legal-documents-test.js scripts/legal-content-test.js"
+    "test:legal": "node --test scripts/legal-documents-test.js scripts/legal-content-test.js",
+    "test:legal:browser": "node scripts/legal-pagination-browser-test.cjs"
   },
   "devDependencies": {
     "sharp": "^0.35.4",

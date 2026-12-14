@@ -1,0 +1,92 @@
+.page-legal-updates main .legal-document-detail article {
+  padding: 0;
+  border: 0;
+  border-radius: 0 !important;
+  background: transparent;
+  box-shadow: none;
+}
+
+.legal-document-detail { width: min(100%, 210mm); }
+.legal-a4-pages { display: grid; gap: 1.5rem; }
+
+.legal-a4-sheet {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+}
+
+.legal-a4-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 210mm;
+  height: 297mm;
+  transform-origin: top left;
+  background: #fff;
+  box-shadow: 0 0 0 1px #e2ded9, 0 0.5rem 1.5rem rgb(47 41 38 / 0.08);
+  isolation: isolate;
+}
+
+.legal-a4-page__watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 58%;
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.065;
+  pointer-events: none;
+  user-select: none;
+}
+
+.page-legal-updates main .legal-a4-page__body {
+  position: absolute;
+  inset: 6.7% 9.5% 7.5%;
+  display: flow-root;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  color: #443c38;
+  font-size: 1rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+
+.legal-a4-page .legal-content-text { display: block; }
+.legal-a4-page .legal-document-card__number { margin: 0 0 1rem; }
+.page-legal-updates main .legal-a4-page h1 {
+  margin: 0 0 1.25rem;
+  font-size: 2rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.legal-a4-page .legal-document-detail__summary {
+  margin: 0 0 1.5rem;
+  font-size: inherit;
+  line-height: inherit;
+}
+.legal-a4-page .legal-document-detail__image {
+  height: auto;
+  max-height: min(24rem, calc(var(--legal-a4-body-height) - 1rem));
+  margin: 0 0 1rem;
+  object-fit: contain;
+}
+.legal-a4-page .legal-inline-image { margin: 1rem 0; }
+.legal-a4-page .legal-inline-image img {
+  max-height: calc(var(--legal-a4-body-height) - 2rem);
+  object-fit: contain;
+  border-radius: 0;
+}
+.page-legal-updates main .legal-a4-page__number {
+  position: absolute;
+  bottom: 2.5%;
+  left: 9.5%;
+  right: 9.5%;
+  margin: 0;
+  color: #857c76;
+  font-family: var(--font-body);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  text-align: center;
+}

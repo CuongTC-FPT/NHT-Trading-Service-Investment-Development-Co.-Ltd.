@@ -296,6 +296,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           </div>
           ${doc.sourceUrl ? `<a class="legal-document-detail__source" href="${escapeHtml(doc.sourceUrl)}" target="_blank" rel="noopener noreferrer">Xem văn bản gốc <span aria-hidden="true">→</span></a>` : ""}
         </article>`;
+      window.NHTLegalPagination.mount(list.querySelector("[data-legal-protected]"));
       protectDocument();
       return;
     }
