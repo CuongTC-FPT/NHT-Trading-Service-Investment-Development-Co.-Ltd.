@@ -43,8 +43,6 @@ document.addEventListener("DOMContentLoaded", () => {
         button.textContent = width + "%";
         controls.append(button);
       }
-      if (codec.validWidth(image.width)) node.dataset.width = image.width;
-      previewWidth(frame, controls, image.width);
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "legal-remove-image";
@@ -54,13 +52,27 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     static value(node) {
       const image = node.querySelector("img");
-      const value = { url: image?.getAttribute("src"), alt: image?.alt || "" };
+      return { url: image?.getAttribute("src"), alt: image?.alt || "" };
+    }
+    static formats(node) {
       const width = Number(node.dataset.width);
-      if (codec.validWidth(width)) value.width = width;
-      return value;
+      return codec.validWidth(width) ? { imageWidth: width } : {};
+    }
+    format(name, value) {
+      if (name !== "imageWidth") return super.format(name, value);
+      const node = this.domNode;
+      if (codec.validWidth(value)) node.dataset.width = value;
+      else delete node.dataset.width;
+      previewWidth(node.querySelector(".legal-image-frame"), node.querySelector(".legal-image-sizes"), value);
     }
   }
   Quill.register(LegalImage);
+  const { Attributor, Scope } = Quill.import("parchment");
+  Quill.register(new Attributor("imageWidth", "data-width", { scope: Scope.INLINE }), true);
+  // Quill tracks width as a format for undo. Articles keep it inside the image.
+  function imageOp({ url, alt, width }) {
+    return new Delta().insert({ legalImage: { url, alt } }, codec.validWidth(width) ? { imageWidth: width } : {});
+  }
   for (const [format, values] of [["font", codec.fonts], ["size", codec.sizes]]) {
     const attribute = Quill.import("attributors/style/" + format);
     attribute.whitelist = values;
@@ -145,7 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const quill = new Quill(container, {
     placeholder: "Viết hoặc dán nội dung từ Word tại đây…",
-    formats: [...inlineFormats, "align", "list", "legalImage"],
+    formats: [...inlineFormats, "align", "list", "legalImage", "imageWidth"],
     modules: {
       keyboard: { bindings: {
         softBreak: {
@@ -269,7 +281,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function sync() {
     updateCount();
-    const ops = quill.getContents().ops;
+    const ops = quill.getContents().ops.map(op => {
+      const width = op.attributes?.imageWidth;
+      if (!op.insert.legalImage || !codec.validWidth(width)) return op;
+      return { insert: { legalImage: { ...op.insert.legalImage, width } } };
+    });
     const hasContent = ops.some(op => typeof op.insert !== "string" || op.insert.trim());
     field.value = hasContent ? codec.encode(ops) : "";
     notice.textContent = quill.getLength() - 1 > 30000 ? "Nội dung vượt quá 30.000 ký tự. Vui lòng rút ngắn trước khi lưu." : "";
@@ -278,7 +294,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const ops = codec.readRich(value) || codec.parse(value).map(part => ({
       insert: part.type === "text" ? part.text.replace(/\r\n?/g, "\n") : { legalImage: { url: part.url, alt: part.alt } },
     }));
-    quill.setContents(ops, "silent");
+    quill.setContents(ops.map(op => op.insert.legalImage ? imageOp(op.insert.legalImage).ops[0] : op), "silent");
     quill.history.clear();
     updateCount();
     updateToolbar({});
@@ -313,7 +329,7 @@ document.addEventListener("DOMContentLoaded", () => {
   quill.clipboard.addMatcher("img, script, style, .legal-remove-image, .legal-image-sizes", () => new Delta());
   quill.clipboard.addMatcher(".legal-inline-image", node => {
     const image = LegalImage.value(node);
-    return codec.validImage(image) ? new Delta().insert({ legalImage: image }) : new Delta();
+    return codec.validImage(image) ? imageOp({ ...image, width: Number(node.dataset.width) }) : new Delta();
   });
 
   async function uploadImages(files) {
@@ -366,15 +382,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function resizeImage(node, width) {
     if (!quill.isEnabled() || !editor.contains(node) || !codec.validWidth(width)) return;
-    const blot = Quill.find(node);
-    const image = LegalImage.value(node);
-    if (width === image.width) return;
-    const index = quill.getIndex(blot);
-    // Replace the embed once per gesture so undo restores its previous size.
+    if (width === Number(node.dataset.width)) return;
+    // Keep the loaded image, focus and selection in place while resizing.
+    const index = quill.getIndex(Quill.find(node));
     quill.history.cutoff();
-    quill.updateContents(new Delta().retain(index).delete(1).insert({ legalImage: { ...image, width } }), "user");
+    quill.formatText(index, 1, "imageWidth", width, "user");
     quill.history.cutoff();
-    selectImage(quill.getLeaf(index + 1)[0].domNode);
   }
   document.addEventListener("pointerdown", event => {
     if (quill.isEnabled()) selectImage(event.target.closest("#legalEditorInput .legal-inline-image"));
@@ -411,8 +424,8 @@ document.addEventListener("DOMContentLoaded", () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", finish);
       handle.removeEventListener("lostpointercapture", finish);
-      previewWidth(frame, controls, Number(node.dataset.width));
       if (pointer.type === "pointerup" && width) resizeImage(node, width);
+      else previewWidth(frame, controls, Number(node.dataset.width));
     }
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", finish);

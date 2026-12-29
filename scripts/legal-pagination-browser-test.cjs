@@ -233,8 +233,16 @@ async function main() {
   assert.equal(codec.readRich(withImage)[0].insert, doc.content.slice(0, 4));
   assert.equal(codec.readRich(withImage)[1].insert.legalImage.url, uploadedUrl);
   await waitFor('document.querySelector("#legalEditorInput img")?.naturalWidth === 320');
-  await evaluate(`document.querySelector('#legalEditorInput img').click();
-    document.querySelector('.legal-image-sizes [data-width="50"]').click()`);
+  await evaluate(`window.resizeTarget = document.querySelector('#legalEditorInput img');
+    resizeTarget.click();
+    resizeTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
+    window.resizePosition = () => [scrollY, document.querySelector('#legalEditorInput').scrollTop, resizeTarget.getBoundingClientRect().top];
+  `);
+  await pause(300);
+  const beforePreset = await evaluate('resizePosition()');
+  await evaluate('document.querySelector(\'.legal-image-sizes [data-width="50"]\').click()');
+  await pause(200);
+  assert.deepEqual(await evaluate('resizePosition()'), beforePreset, 'Preset keeps the loaded picture and scroll position');
   const savedWidth = () => evaluate('NHTLegalContent.readRich(NHTLegalEditor.getValue())[1].insert.legalImage.width');
   assert.equal(await savedWidth(), 50);
   await waitFor('document.querySelector(".is-selected .legal-image-frame img")?.naturalWidth === 320');
@@ -249,11 +257,13 @@ async function main() {
     return { x: box.right, y: box.bottom, delta: box.width / 4 };
   })()`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: corner.x, y: corner.y });
+  const beforeDrag = await evaluate('resizePosition()');
   for (const type of ['mousePressed', 'mouseMoved', 'mouseReleased']) {
     await send('Input.dispatchMouseEvent', { type, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
       x: corner.x + (type === 'mousePressed' ? 0 : corner.delta), y: corner.y });
   }
-;
+  await pause(200);
+  assert.deepEqual(await evaluate('resizePosition()'), beforeDrag, 'Drag keeps the loaded picture and scroll position');
   assert.equal(await savedWidth(), 75);
   await evaluate('Quill.find(document.querySelector("#legalContentEditor")).history.undo()');
   assert.equal(await savedWidth(), 50);
