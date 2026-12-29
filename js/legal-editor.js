@@ -18,16 +18,46 @@ document.addEventListener("DOMContentLoaded", () => {
       const img = document.createElement("img");
       img.src = image.url;
       img.alt = image.alt;
+      img.draggable = false;
+      img.tabIndex = 0;
+      img.title = "Chọn ảnh để chỉnh kích thước";
+      const frame = document.createElement("span");
+      frame.className = "legal-image-frame";
+      frame.append(img);
+      for (const corner of ["nw", "ne", "sw", "se"]) {
+        const handle = document.createElement("button");
+        handle.type = "button";
+        handle.tabIndex = -1;
+        handle.dataset.corner = corner;
+        handle.title = "Kéo để đổi kích thước ảnh";
+        frame.append(handle);
+      }
+      const controls = document.createElement("span");
+      controls.className = "legal-image-sizes";
+      controls.setAttribute("role", "group");
+      controls.setAttribute("aria-label", "Chiều rộng ảnh so với nội dung");
+      for (const width of [25, 50, 75, 100]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.width = width;
+        button.textContent = width + "%";
+        controls.append(button);
+      }
+      if (codec.validWidth(image.width)) node.dataset.width = image.width;
+      previewWidth(frame, controls, image.width);
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "legal-remove-image";
       remove.textContent = "Xóa ảnh";
-      node.append(img, remove);
+      node.append(frame, controls, remove);
       return node;
     }
     static value(node) {
       const image = node.querySelector("img");
-      return { url: image?.getAttribute("src"), alt: image?.alt || "" };
+      const value = { url: image?.getAttribute("src"), alt: image?.alt || "" };
+      const width = Number(node.dataset.width);
+      if (codec.validWidth(width)) value.width = width;
+      return value;
     }
   }
   Quill.register(LegalImage);
@@ -280,7 +310,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!Object.keys(attrs).length) return delta;
     return new Delta(delta.ops.map(op => ({ ...op, attributes: { ...attrs, ...op.attributes } })));
   });
-  quill.clipboard.addMatcher("img, script, style, .legal-remove-image", () => new Delta());
+  quill.clipboard.addMatcher("img, script, style, .legal-remove-image, .legal-image-sizes", () => new Delta());
   quill.clipboard.addMatcher(".legal-inline-image", node => {
     const image = LegalImage.value(node);
     return codec.validImage(image) ? new Delta().insert({ legalImage: image }) : new Delta();
@@ -310,7 +340,7 @@ document.addEventListener("DOMContentLoaded", () => {
         quill.insertEmbed(index, "legalImage", { url: result.imageUrl, alt: file.name || "Ảnh minh họa" });
         index++;
       }
-      notice.textContent = "Đã chèn ảnh.";
+      notice.textContent = "Chọn ảnh để kéo góc hoặc chọn chiều rộng từ 25% đến 100%.";
     } catch (error) {
       notice.textContent = error.message;
     } finally {
@@ -323,9 +353,78 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   document.getElementById("insertLegalImageBtn").addEventListener("click", () => picker.click());
   picker.addEventListener("change", () => uploadImages([...picker.files]));
+  function previewWidth(frame, controls, width) {
+    frame.style.width = codec.validWidth(width) ? width + "%" : "";
+    for (const button of controls.children) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.width) === width));
+    }
+  }
+  function selectImage(node) {
+    const current = editor.querySelector(".legal-inline-image.is-selected");
+    if (current !== node) current?.classList.remove("is-selected");
+    node?.classList.add("is-selected");
+  }
+  function resizeImage(node, width) {
+    if (!quill.isEnabled() || !editor.contains(node) || !codec.validWidth(width)) return;
+    const blot = Quill.find(node);
+    const image = LegalImage.value(node);
+    if (width === image.width) return;
+    const index = quill.getIndex(blot);
+    // Replace the embed once per gesture so undo restores its previous size.
+    quill.history.cutoff();
+    quill.updateContents(new Delta().retain(index).delete(1).insert({ legalImage: { ...image, width } }), "user");
+    quill.history.cutoff();
+    selectImage(quill.getLeaf(index + 1)[0].domNode);
+  }
+  document.addEventListener("pointerdown", event => {
+    if (quill.isEnabled()) selectImage(event.target.closest("#legalEditorInput .legal-inline-image"));
+  }, true);
+  editor.addEventListener("focusin", event => {
+    const image = event.target.closest(".legal-inline-image");
+    if (image) selectImage(image);
+  });
+  editor.addEventListener("keydown", event => {
+    if (event.key === "Escape") selectImage(null);
+  });
+  editor.addEventListener("pointerdown", event => {
+    const handle = event.target.closest("[data-corner]");
+    if (!handle || !event.isPrimary || event.button !== 0 || !quill.isEnabled()) return;
+    event.preventDefault();
+    const node = handle.closest(".legal-inline-image");
+    const frame = handle.parentElement;
+    const controls = node.querySelector(".legal-image-sizes");
+    const bounds = frame.getBoundingClientRect();
+    const fullWidth = frame.parentElement.getBoundingClientRect().width;
+    const direction = handle.dataset.corner.endsWith("e") ? 1 : -1;
+    const start = event.clientX;
+    let width;
+    handle.setPointerCapture(event.pointerId);
+    function move(pointer) {
+      if (pointer.pointerId !== event.pointerId) return;
+      // Both edges move equally because the picture stays centered.
+      const pixels = bounds.width + 2 * direction * (pointer.clientX - start);
+      width = Math.max(10, Math.min(100, Math.round(100 * pixels / fullWidth)));
+      previewWidth(frame, controls, width);
+    }
+    function finish(pointer) {
+      if (pointer.pointerId !== event.pointerId) return;
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", finish);
+      handle.removeEventListener("lostpointercapture", finish);
+      previewWidth(frame, controls, Number(node.dataset.width));
+      if (pointer.type === "pointerup" && width) resizeImage(node, width);
+    }
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("lostpointercapture", finish);
+  });
   editor.addEventListener("click", event => {
-    if (quill.isEnabled() && event.target.closest(".legal-remove-image")) {
-      const blot = Quill.find(event.target.closest(".legal-inline-image"));
+    if (!quill.isEnabled()) return;
+    const node = event.target.closest(".legal-inline-image");
+    if (event.target.matches("img")) selectImage(node);
+    if (event.target.matches("button[data-width]")) resizeImage(node, Number(event.target.dataset.width));
+    if (event.target.closest(".legal-remove-image")) {
+      const blot = Quill.find(node);
       quill.deleteText(quill.getIndex(blot), 1, "user");
     }
   });

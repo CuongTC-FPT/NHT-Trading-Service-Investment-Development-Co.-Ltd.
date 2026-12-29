@@ -29,7 +29,8 @@ app.get('/thong-tu-phap-luat', (_req, res) => res.sendFile(path.join(root, 'HTML
 app.get('/admin.html', (_req, res) => res.sendFile(path.join(root, 'HTML/admin.html')));
 app.get('/api/admin/me', (_req, res) => res.json({ user: { username: 'editor' } }));
 app.get('/api/admin/legal-documents', (_req, res) => res.json({ documents: [doc] }));
-app.post('/api/admin/legal-documents/upload-image', (_req, res) => res.json({ imageUrl }));
+const uploadedUrl = imageUrl.replace('pagination-test', 'resize-test');
+app.post('/api/admin/legal-documents/upload-image', (_req, res) => res.json({ imageUrl: uploadedUrl }));
 app.get(['/api/leads', '/api/admin/partner-logos'], (_req, res) => res.json({ leads: [], logos: [] }));
 app.put('/api/admin/legal-documents/:id', express.json({ limit: '8mb' }), (req, res) => {
   const { normalizeLegalDocument, validateLegalDocument } = require('../backend/utils/legal-document');
@@ -66,7 +67,9 @@ async function main() {
   socket.onmessage = event => {
     const message = JSON.parse(event.data);
     if (message.method === 'Fetch.requestPaused') {
-      const image = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="2400"><rect width="200" height="2400" fill="#e05915"/></svg>';
+      const image = message.params.request.url === uploadedUrl
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="#28788c"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="2400"><rect width="200" height="2400" fill="#e05915"/></svg>';
       send('Fetch.fulfillRequest', {
         requestId: message.params.requestId, responseCode: 200,
         responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
@@ -100,7 +103,7 @@ async function main() {
     await waitFor('document.readyState === "complete" && !document.querySelector(".legal-document-card--loading")');
   };
   await send('Page.enable');
-  await send('Fetch.enable', { patterns: [{ urlPattern: '*nht-pagination-test.png' }] });
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*nht-pagination-test.png' }, { urlPattern: uploadedUrl }] });
   console.log('Connected to Chrome.');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await navigate(`?id=${doc.id}`);
@@ -228,7 +231,46 @@ async function main() {
   await waitFor('!NHTLegalEditor.isUploading() && !!document.querySelector(".legal-remove-image")');
   const withImage = await evaluate('NHTLegalEditor.getValue()');
   assert.equal(codec.readRich(withImage)[0].insert, doc.content.slice(0, 4));
-  assert.equal(codec.readRich(withImage)[1].insert.legalImage.url, imageUrl);
+  assert.equal(codec.readRich(withImage)[1].insert.legalImage.url, uploadedUrl);
+  await waitFor('document.querySelector("#legalEditorInput img")?.naturalWidth === 320');
+  await evaluate(`document.querySelector('#legalEditorInput img').click();
+    document.querySelector('.legal-image-sizes [data-width="50"]').click()`);
+  const savedWidth = () => evaluate('NHTLegalContent.readRich(NHTLegalEditor.getValue())[1].insert.legalImage.width');
+  assert.equal(await savedWidth(), 50);
+  await waitFor('document.querySelector(".is-selected .legal-image-frame img")?.naturalWidth === 320');
+  await evaluate('document.fonts.ready');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  const corner = await evaluate(`(async () => {
+    document.querySelector('.is-selected .legal-image-frame').scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const frame = document.querySelector('.is-selected .legal-image-frame');
+    const box = frame.getBoundingClientRect();
+    if (document.elementFromPoint(box.right, box.bottom)?.dataset.corner !== 'se') throw new Error('Bottom-right handle unreachable: ' + JSON.stringify(box));
+    return { x: box.right, y: box.bottom, delta: box.width / 4 };
+  })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: corner.x, y: corner.y });
+  for (const type of ['mousePressed', 'mouseMoved', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', { type, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+      x: corner.x + (type === 'mousePressed' ? 0 : corner.delta), y: corner.y });
+  }
+;
+  assert.equal(await savedWidth(), 75);
+  await evaluate('Quill.find(document.querySelector("#legalContentEditor")).history.undo()');
+  assert.equal(await savedWidth(), 50);
+  await evaluate('Quill.find(document.querySelector("#legalContentEditor")).history.redo()');
+  assert.equal(await savedWidth(), 75);
+  doc.content = await evaluate('NHTLegalEditor.getValue()');
+  await navigate(`?id=${doc.id}`);
+  await waitFor('document.querySelector(".legal-inline-image img")?.naturalWidth === 320');
+  assert.ok(await evaluate(`(() => {
+    const img = document.querySelector('.legal-inline-image img');
+    return Math.abs(img.offsetWidth / img.parentElement.clientWidth - .75) < .005 && Math.abs(img.offsetWidth / img.offsetHeight - 2) < .02;
+  })()`), 'Saved size and image aspect ratio on A4');
+  await send('Page.navigate', { url: new URL('/admin.html', base).href });
+  await waitFor('window.NHTLegalEditor && document.querySelector("[data-edit]")');
+  await evaluate('document.querySelector("[data-edit]").click()');
+  assert.equal(await evaluate('document.querySelector(".legal-image-frame").style.width'), '75%');
+  console.log('PASS: image preset, pointer resize, undo/redo, A4 dimensions and reopen.');
   await evaluate('NHTLegalEditor.setValue(NHTLegalEditor.getValue()); document.querySelector(".legal-remove-image").click()');
   assert.equal(await evaluate('!!document.querySelector("#legalEditorInput img")'), false);
   const pressEnter = async (modifiers = 0) => {

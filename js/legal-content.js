@@ -89,6 +89,7 @@
     return attrs;
   }
   const validImage = image => image && typeof image.url === "string" && imageUrlPattern.test(image.url) && typeof image.alt === "string";
+  const validWidth = width => Number.isInteger(width) && width >= 10 && width <= 100;
   function readRich(content) {
     if (!content.startsWith(prefix)) return null;
     try {
@@ -98,7 +99,9 @@
         if (typeof insert === "string") return { insert, attributes: cleanAttributes(attributes) };
         const image = insert.legalImage;
         if (!validImage(image)) throw new Error("Invalid image");
-        return { insert: { legalImage: { url: image.url, alt: image.alt } } };
+        const clean = { url: image.url, alt: image.alt };
+        if (validWidth(image.width)) clean.width = image.width;
+        return { insert: { legalImage: clean } };
       });
     } catch { return null; }
   }
@@ -146,7 +149,8 @@
         if (typeof part === "string") text += part;
         else {
           if (text) flush();
-          blocks.push(`<figure class="legal-inline-image"><img src="${escapeHtml(part.url)}" alt="${escapeHtml(part.alt)}" loading="lazy" decoding="async"></figure>`);
+          const width = part.width ? ` style="width:${part.width}%"` : "";
+          blocks.push(`<figure class="legal-inline-image"><img src="${escapeHtml(part.url)}" alt="${escapeHtml(part.alt)}"${width} loading="lazy" decoding="async"></figure>`);
         }
       }
       if (text || !line.length) flush();
@@ -165,7 +169,7 @@
     if (line.length) finishLine();
     return blocks.join("");
   }
-  const api = { parse, render, imageToken, encode, readRich, contentLength, fonts, sizes, validImage, numbers, bullets, marker, listCounter };
+  const api = { parse, render, imageToken, encode, readRich, contentLength, fonts, sizes, validImage, validWidth, numbers, bullets, marker, listCounter };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NHTLegalContent = api;
 })(typeof window !== "undefined" ? window : globalThis);

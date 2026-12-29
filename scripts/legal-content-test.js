@@ -37,6 +37,15 @@ test("images stay between paragraphs and preserve Vietnamese alt text", () => {
   assert.equal(validateLegalDocument(normalized), null);
 });
 
+test("only percentage widths within the editor limits affect image layout", () => {
+  for (const width of [undefined, 0, 101, 1.5, '50%;color:red', 10, 47, 100]) {
+    const content = codec.encode([{ insert: { legalImage: { url, alt: "Ảnh", width } } }]);
+    const expected = [10, 47, 100].includes(width) ? width : undefined;
+    assert.equal(codec.readRich(content)[0].insert.legalImage.width, expected);
+    assert.equal(codec.render(content).includes('style="width:' + width + '%"'), Boolean(expected));
+  }
+});
+
 test("existing text and untrusted HTML remain escaped text", () => {
   assert.equal(codec.parse("Nội dung cũ\nDòng 2")[0].text, "Nội dung cũ\nDòng 2");
   const result = codec.render('<script>alert(1)</script>\n![x](javascript:alert(1))\n![x](https://example.com/a.png)');
