@@ -4,6 +4,27 @@ const codec = require("../js/legal-content");
 const { normalizeLegalDocument, validateLegalDocument } = require("../backend/utils/legal-document");
 const url = "https://res.cloudinary.com/demo/image/upload/v1/nht/legal-documents/test.png";
 
+test("formatting metadata does not count toward the article length limit", () => {
+  const document = { title: "Thông tư" };
+  for (const size of [30000, 30001]) {
+    document.content = codec.encode([{ insert: "Đ".repeat(size), attributes: { bold: true } }, { insert: "\n" }]);
+    assert.equal(codec.contentLength(document.content), size);
+    assert.equal(Boolean(validateLegalDocument(document)), size > 30000);
+  }
+});
+
+test("formatted paragraphs render escaped text, supported styles and inline images in order", () => {
+  const content = codec.encode([
+    { insert: "A < B", attributes: { italic: true, font: "Unknown", color: "invalid;color" } },
+    { insert: { legalImage: { url, alt: 'Ảnh "mẫu"' } } },
+    { insert: "Sau ảnh", attributes: { font: "Calibri", size: "11pt" } },
+    { insert: "\n", attributes: { align: "center" } },
+  ]);
+  const html = codec.render(content);
+  assert.match(html, /<em>A &lt; B<\/em>.*<figure.*Ảnh &quot;mẫu&quot;.*text-align:center.*font-family:Calibri;font-size:11pt.*Sau ảnh/);
+  assert.doesNotMatch(html, /Unknown|invalid;color/);
+});
+
 test("images stay between paragraphs and preserve Vietnamese alt text", () => {
   const content = `Đoạn đầu\n\n${codec.imageToken(url, "Ảnh thông tư.png")}\n\nĐoạn cuối`;
   const parts = codec.parse(content);

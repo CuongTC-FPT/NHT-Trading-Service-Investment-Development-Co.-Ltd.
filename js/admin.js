@@ -366,7 +366,58 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("click", (event) => { if (!event.target.closest("#legalStatusControl")) closeLegalStatusMenu(); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeLegalStatusMenu(); });
   $("legalImage")?.addEventListener("change", () => { const file = $("legalImage").files[0]; if (!file) return; $("legalImagePreview").src = URL.createObjectURL(file); $("legalImagePreview").classList.remove("hidden"); });
-  $("legalDocumentForm")?.addEventListener("submit", async (event) => { event.preventDefault(); if (window.NHTLegalEditor?.isUploading() || $("saveLegalDocumentBtn").disabled) return; $("legalContent").value = window.NHTLegalEditor.getValue(); if ($("legalContent").value.length > 30000) { setNotice("legalNotice", "Nội dung vượt quá 30.000 ký tự. Vui lòng rút ngắn trước khi lưu.", "error"); return; } $("saveLegalDocumentBtn").disabled = true; $("resetLegalFormBtn").disabled = true; $("insertLegalImageBtn").disabled = true; $("legalContentEditor").contentEditable = "false"; const id = $("legalDocumentId").value; try { const imageFile = $("legalImage")?.files[0]; if (imageFile) { setNotice("legalNotice", "Dang tai anh len Cloudinary..."); const formData = new FormData(); formData.append("image", imageFile); const imageResult = await api("/api/admin/legal-documents/upload-image", { method: "POST", body: formData }); $("legalImageUrl").value = imageResult.imageUrl; $("legalImagePublicId").value = imageResult.imagePublicId; } const payload = { title: $("legalTitle").value, documentNumber: $("legalDocumentNumber").value, issuingBody: $("legalIssuingBody").value, issuedDate: $("legalIssuedDate").value, effectiveDate: $("legalEffectiveDate").value, summary: $("legalSummary").value, content: $("legalContent").value, sourceUrl: $("legalSourceUrl").value, imageUrl: $("legalImageUrl").value, imagePublicId: $("legalImagePublicId").value, status: $("legalStatus").value }; await api(id ? `/api/admin/legal-documents/${id}` : "/api/admin/legal-documents", { method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); setNotice("legalNotice", "Da luu van ban.", "success"); resetForm(); await loadLegalDocuments(); } catch (error) { setNotice("legalNotice", error.message, "error"); } finally { $("saveLegalDocumentBtn").disabled = false; $("resetLegalFormBtn").disabled = false; $("insertLegalImageBtn").disabled = false; $("legalContentEditor").contentEditable = "true"; } });
+  $("legalDocumentForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const editor = window.NHTLegalEditor;
+    const save = $("saveLegalDocumentBtn");
+    const reset = $("resetLegalFormBtn");
+    if (editor.isUploading() || save.disabled) return;
+    const content = editor.getValue();
+    if (window.NHTLegalContent.contentLength(content) > 30000) {
+      setNotice("legalNotice", "Nội dung vượt quá 30.000 ký tự. Vui lòng rút ngắn trước khi lưu.", "error");
+      return;
+    }
+    save.disabled = reset.disabled = true;
+    editor.setEnabled(false);
+    const id = $("legalDocumentId").value;
+    try {
+      const imageFile = $("legalImage")?.files[0];
+      if (imageFile) {
+        setNotice("legalNotice", "Đang tải ảnh lên Cloudinary…");
+        const formData = new FormData();
+        formData.append("image", imageFile);
+        const result = await api("/api/admin/legal-documents/upload-image", { method: "POST", body: formData });
+        $("legalImageUrl").value = result.imageUrl;
+        $("legalImagePublicId").value = result.imagePublicId;
+      }
+      const payload = {
+        title: $("legalTitle").value,
+        documentNumber: $("legalDocumentNumber").value,
+        issuingBody: $("legalIssuingBody").value,
+        issuedDate: $("legalIssuedDate").value,
+        effectiveDate: $("legalEffectiveDate").value,
+        summary: $("legalSummary").value,
+        content,
+        sourceUrl: $("legalSourceUrl").value,
+        imageUrl: $("legalImageUrl").value,
+        imagePublicId: $("legalImagePublicId").value,
+        status: $("legalStatus").value,
+      };
+      await api(id ? `/api/admin/legal-documents/${id}` : "/api/admin/legal-documents", {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      setNotice("legalNotice", "Đã lưu văn bản.", "success");
+      resetForm();
+      await loadLegalDocuments();
+    } catch (error) {
+      setNotice("legalNotice", error.message, "error");
+    } finally {
+      save.disabled = reset.disabled = false;
+      editor.setEnabled(true);
+    }
+  });
   $("legalDocumentsTableBody")?.addEventListener("click", async (event) => { if (window.NHTLegalEditor?.isUploading() || $("saveLegalDocumentBtn").disabled) return; const id = event.target.dataset.edit || event.target.dataset.delete; if (!id) return; const doc = legalDocuments.find((item) => item.id === id); if (event.target.dataset.edit && doc) { $("legalDocumentId").value = doc.id; $("legalTitle").value = doc.title || ""; $("legalDocumentNumber").value = doc.documentNumber || ""; $("legalIssuingBody").value = doc.issuingBody || ""; $("legalIssuedDate").value = doc.issuedDate || ""; $("legalEffectiveDate").value = doc.effectiveDate || ""; $("legalIssuedDateDisplay").value = formatVietnameseDate(doc.issuedDate); $("legalEffectiveDateDisplay").value = formatVietnameseDate(doc.effectiveDate); $("legalSummary").value = doc.summary || ""; $("legalContent").value = doc.content || ""; window.NHTLegalEditor?.setValue(doc.content || ""); $("legalImage").value = ""; $("legalSourceUrl").value = doc.sourceUrl || ""; $("legalImageUrl").value = doc.imageUrl || ""; $("legalImagePublicId").value = doc.imagePublicId || ""; if (doc.imageUrl) { $("legalImagePreview").src = doc.imageUrl; $("legalImagePreview").classList.remove("hidden"); } else { $("legalImagePreview").classList.add("hidden"); } $("legalStatus").value = doc.status; syncLegalStatusControl(); $("saveLegalDocumentBtn").textContent = "Cập nhật văn bản"; window.scrollTo({ top: 0, behavior: "smooth" }); } if (event.target.dataset.delete && confirm(`Xóa văn bản "${doc?.title || ""}"?`)) { try { await api(`/api/admin/legal-documents/${id}`, { method: "DELETE" }); await loadLegalDocuments(); } catch (error) { setNotice("legalNotice", error.message, "error"); } } });
   $("logoutBtn")?.addEventListener("click", async () => { await fetch("/api/admin/logout", { method: "POST" }); redirectToLogin(); });
 });

@@ -1,4 +1,5 @@
 node_modules/
+/js/vendor/quill/
 .env
 data/leads.json
 .idea/

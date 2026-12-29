@@ -26,6 +26,19 @@ app.get(['/api/legal-documents', '/api/legal-documents/:id'], (req, res) => {
   return res.json(req.params.id ? { ok: true, document: doc } : { ok: true, documents: [doc] });
 });
 app.get('/thong-tu-phap-luat', (_req, res) => res.sendFile(path.join(root, 'HTML/thong-tu-phap-luat.html')));
+app.get('/admin.html', (_req, res) => res.sendFile(path.join(root, 'HTML/admin.html')));
+app.get('/api/admin/me', (_req, res) => res.json({ user: { username: 'editor' } }));
+app.get('/api/admin/legal-documents', (_req, res) => res.json({ documents: [doc] }));
+app.post('/api/admin/legal-documents/upload-image', (_req, res) => res.json({ imageUrl }));
+app.get(['/api/leads', '/api/admin/partner-logos'], (_req, res) => res.json({ leads: [], logos: [] }));
+app.put('/api/admin/legal-documents/:id', express.json({ limit: '8mb' }), (req, res) => {
+  const { normalizeLegalDocument, validateLegalDocument } = require('../backend/utils/legal-document');
+  const article = normalizeLegalDocument(req.body);
+  const error = validateLegalDocument(article);
+  if (error) return res.status(400).json({ error });
+  Object.assign(doc, article);
+  return res.json({ ok: true });
+});
 for (const folder of ['js', 'css', 'picture', 'fonts']) app.use(`/${folder}`, express.static(path.join(root, folder)));
 const server = app.listen(0, '127.0.0.1');
 let browser, socket;
@@ -199,6 +212,153 @@ async function main() {
   await waitFor('document.querySelector("[data-page-count]")?.dataset.pageCount === "1"');
   assert.equal(await evaluate('document.querySelector(".legal-content-text").textContent'), doc.content, 'Short document uses one page');
   console.log(`PASS: ${Object.keys(result).length} content protection/scope checks, mobile layout, automatic toast dismissal, listing search, and list/detail 429 messages.`);
+  await send('Page.navigate', { url: new URL('/admin.html', base).href });
+  await waitFor('window.NHTLegalEditor && document.querySelector("[data-edit]")');
+  await evaluate('document.querySelector("[data-edit]").click()');
+  assert.equal(await evaluate('NHTLegalEditor.getValue()'), doc.content);
+  await evaluate(`(() => {
+    const quill = Quill.find(document.querySelector('#legalContentEditor'));
+    quill.setSelection(4, 0);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['sample'], 'Hình minh họa.png', { type: 'image/png' }));
+    const picker = document.querySelector('#legalInlineImage');
+    picker.files = transfer.files;
+    picker.dispatchEvent(new Event('change'));
+  })()`);
+  await waitFor('!NHTLegalEditor.isUploading() && !!document.querySelector(".legal-remove-image")');
+  const withImage = await evaluate('NHTLegalEditor.getValue()');
+  assert.equal(codec.readRich(withImage)[0].insert, doc.content.slice(0, 4));
+  assert.equal(codec.readRich(withImage)[1].insert.legalImage.url, imageUrl);
+  await evaluate('NHTLegalEditor.setValue(NHTLegalEditor.getValue()); document.querySelector(".legal-remove-image").click()');
+  assert.equal(await evaluate('!!document.querySelector("#legalEditorInput img")'), false);
+  const pressEnter = async (modifiers = 0) => {
+    const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers };
+    await send('Input.dispatchKeyEvent', { ...key, type: 'rawKeyDown' });
+    await send('Input.dispatchKeyEvent', { ...key, type: 'keyUp' });
+  };
+  await evaluate(`(() => {
+    const q = Quill.find(document.querySelector('#legalContentEditor'));
+    q.setText('First');
+    q.setSelection(5, 0);
+    document.querySelector('[data-format="number"] button').click();
+    document.querySelector('#legalNumbers [data-value="roman"]').click();
+  })()`);
+  const markers = () => evaluate('[...document.querySelectorAll("#legalEditorInput li > .ql-ui")].map(el => el.dataset.marker)');
+  assert.equal(await evaluate('document.querySelectorAll(".legal-lists [role=listbox]:not([hidden])").length'), 0);
+  assert.equal(await evaluate('document.querySelector("#legalNumbers").offsetHeight'), 0);
+  assert.deepEqual(await markers(), ['I.']);
+  await pressEnter(8);
+  await send('Input.insertText', { text: 'continued' });
+  assert.deepEqual(await markers(), ['I.']);
+  assert.equal(await evaluate('document.querySelector("#legalEditorInput li").innerText.split(String.fromCharCode(8232)).length'), 2);
+  assert.equal(await evaluate('document.querySelector("#legalEditorInput li").innerText.includes("continued")'), true);
+  await pressEnter();
+  await send('Input.insertText', { text: 'Second' });
+  assert.deepEqual(await markers(), ['I.', 'II.']);
+  await pressEnter();
+  await pressEnter();
+  assert.deepEqual(await markers(), ['I.', 'II.']);
+  await evaluate(`document.querySelector('[data-format="bullet"] button').click();
+    document.querySelector('#legalBullets [data-value="check"]').click()`);
+  await send('Input.insertText', { text: 'Done' });
+  await evaluate('NHTLegalEditor.setValue(NHTLegalEditor.getValue())');
+  assert.deepEqual(await markers(), ['I.', 'II.', '✓']);
+  // Short items and the caret in an empty item must start beyond the marker.
+  for (const width of [1280, 320]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: width < 500 });
+    const spacing = await evaluate(`(() => {
+      const q = Quill.find(document.querySelector('#legalContentEditor'));
+      q.setContents(['bullet','bullet','ordered','ordered','ordered'].flatMap((list, index) => [
+        { insert: ['sdfgesfrewrgher','julyfi','fyjtry','rtu56',''][index] },
+        { insert: '\\n', attributes: { list } }
+      ]));
+      return [...q.root.querySelectorAll('li')].map(li => {
+        const ui = li.querySelector('.ql-ui');
+        const marker = getComputedStyle(ui, '::before');
+        const line = li.getBoundingClientRect();
+        const start = q.getBounds(q.getIndex(Quill.find(li))).left + q.container.getBoundingClientRect().left;
+        return getComputedStyle(ui).position === 'static' && marker.position === 'absolute'
+          && line.right - parseFloat(marker.right) <= start - 4;
+      });
+    })()`);
+    assert.deepEqual(spacing, Array(5).fill(true), 'Markers precede text and the empty caret at ' + width);
+  }
+  doc.content = codec.encode([
+    { insert: 'First '.repeat(1600) }, { insert: '\n', attributes: { list: 'roman' } },
+    { insert: 'Second' }, { insert: '\n', attributes: { list: 'roman' } },
+    { insert: 'Done' }, { insert: '\n', attributes: { list: 'check' } },
+  ]);
+  await navigate(`?id=${doc.id}`);
+  await waitFor('document.querySelectorAll(".legal-a4-page").length > 1');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".legal-content-text[data-marker]")].map(el => el.dataset.marker).filter(Boolean)'), ['I.', 'II.', '✓']);
+  await send('Page.navigate', { url: new URL('/admin.html', base).href });
+  await waitFor('window.NHTLegalEditor && document.querySelector("[data-edit]")');
+  await evaluate('document.querySelector("[data-edit]").click()');
+  console.log('PASS: list styles, Enter, Shift+Enter, exit and reopen.');
+  const phrase = 'Quy định áp dụng. '.repeat(800).trimEnd();
+  await evaluate(`(() => {
+    const quill = Quill.find(document.querySelector('#legalContentEditor'));
+    quill.setSelection(0, quill.getLength() - 1);
+    const data = new DataTransfer();
+    data.setData('text/html', '<p class="MsoNormal" style="text-align:center"><strong><em><span style="font-family:Calibri, sans-serif;font-size:14pt">' + ${JSON.stringify(phrase)} + '</span></em></strong></p>');
+    quill.root.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+    quill.setSelection(0, 7);
+    for (const [format, value] of [['font', 'Arial'], ['size', '16pt']]) {
+      const picker = document.querySelector('[data-format="' + format + '"]');
+      const trigger = picker.querySelector('button');
+      trigger.focus();
+      trigger.click();
+      picker.querySelector('[data-value="' + value + '"]').click();
+      const range = quill.getSelection();
+      if (range?.index !== 0 || range.length !== 7 || quill.getFormat(range)[format] !== value) {
+        throw new Error('Picker lost selection or formatting: ' + format);
+      }
+      trigger.click();
+      picker.querySelector('[data-value="' + (format === 'font' ? 'Calibri' : '14pt') + '"]').click();
+    }
+    document.querySelector('button.ql-underline').click();
+    const ink = format => getComputedStyle(document.querySelector('[data-ink="' + format + '"] .ql-color-label')).stroke;
+    document.querySelector('[data-ink="background"]').click();
+    document.querySelector('#legal-background-palette button[value="#bbf7d0"]').click();
+    document.querySelector('[data-ink="color"]').click();
+    document.querySelector('#legal-color-palette button[value="#c00000"]').click();
+    if (!document.querySelector('#legal-color-palette').hidden) throw new Error("Color palette stayed open");
+    const checkInk = () => {
+      if (ink('color') !== 'rgb(192, 0, 0)' || ink('background') !== 'rgb(187, 247, 208)') {
+        throw new Error('Incorrect ink indicators: ' + ink('color') + ', ' + ink('background'));
+      }
+    };
+    checkInk();
+    quill.setSelection(10, 0);
+    if (ink('background') !== 'rgb(250, 204, 21)') throw new Error('Stale highlight');
+    quill.setSelection(2, 0);
+    checkInk();
+    document.querySelector('#legalDocumentForm').requestSubmit();
+  })()`);
+  await waitFor('!document.querySelector("#legalDocumentId").value && !document.querySelector("#saveLegalDocumentBtn").disabled');
+  assert.ok(codec.readRich(doc.content), 'Stored formatted content through the admin form');
+  await evaluate('document.querySelector("[data-edit]").click()');
+  assert.equal(await evaluate('!!document.querySelector("#legalEditorInput strong em, #legalEditorInput em strong")'), true);
+  assert.equal(await evaluate('document.querySelector("#legalEditorInput u").textContent'), phrase.slice(0, 7));
+  await navigate(`?id=${doc.id}`);
+  await waitFor('document.querySelectorAll(".legal-a4-page").length > 1');
+  const rich = await evaluate(`(() => {
+    const blocks = [...document.querySelectorAll('.legal-content-text')].filter(el => el.textContent);
+    const runs = blocks.flatMap(el => [...el.querySelectorAll('em')]);
+    return {
+      text: blocks.map(el => el.textContent).join(''),
+      styled: runs.map(el => el.textContent).join(''),
+      aligned: blocks.every(el => getComputedStyle(el).textAlign === 'center'),
+      font: blocks.every(el => el.querySelector('[style*="Calibri"]') && el.querySelector('[style*="14pt"]')),
+      underline: document.querySelector('.legal-content-text u')?.textContent,
+      red: !!document.querySelector('.legal-content-text [style*="#c00000"]')
+    };
+  })()`);
+  assert.equal(rich.text, phrase);
+  assert.equal(rich.styled, rich.text);
+  assert.ok(rich.aligned && rich.font && rich.red, JSON.stringify({ aligned: rich.aligned, font: rich.font, red: rich.red }));
+  assert.equal(rich.underline, phrase.slice(0, 7));
+  console.log('PASS: formatted Word paste, toolbar, save, reopen and styled A4 page breaks.');
   await send('Browser.close');
 }
 

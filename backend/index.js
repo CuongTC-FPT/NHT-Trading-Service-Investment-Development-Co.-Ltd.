@@ -6,7 +6,7 @@ const helmet = require("helmet");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const { createDatabase } = require("./database");
-const { getAdminSession } = require("./middleware/admin-auth");
+const { getAdminSession, requireAdmin } = require("./middleware/admin-auth");
 const authRoutes = require("./routes/auth-routes");
 const createContactRoutes = require("./routes/contact-routes");
 const createLeadsRoutes = require("./routes/leads-routes");
@@ -74,6 +74,9 @@ async function start() {
     },
   }));
   app.use(compression());
+  const legalJson = express.json({ limit: "8mb" });
+  app.post("/api/admin/legal-documents", requireAdmin, legalJson);
+  app.put("/api/admin/legal-documents/:id", requireAdmin, legalJson);
   app.use(express.json({ limit: "32kb" }));
 
   app.use(["/admin.html", "/admin-login.html", "/api/admin", "/api/leads"], (_req, res, next) => {
@@ -130,6 +133,9 @@ async function start() {
 
   app.use("/api", (_req, res) => res.status(404).json({ ok: false, error: "Không tìm thấy API." }));
   app.use((error, _req, res, _next) => {
+    if (error?.type === "entity.too.large") {
+      return res.status(413).json({ ok: false, error: "Dữ liệu gửi lên quá lớn." });
+    }
     if (error?.type === "entity.parse.failed") {
       return res.status(400).json({ ok: false, error: "Dữ liệu JSON không hợp lệ." });
     }

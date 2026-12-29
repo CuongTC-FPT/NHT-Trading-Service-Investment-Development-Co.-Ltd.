@@ -9,7 +9,8 @@
   <link rel="stylesheet" href="../css/tailwind.min.css" />
   <link rel="stylesheet" href="../css/fonts.css?v=cambria-numerals-20261121" />
   <link rel="stylesheet" href="../css/admin-logos.css?v=1" />
-  <link rel="stylesheet" href="../css/legal-editor.css?v=inline-images-1" />
+  <link rel="stylesheet" href="../js/vendor/quill/quill.core.css?v=2.0.3" />
+  <link rel="stylesheet" href="../css/legal-editor.css?v=ink-1" />
   <link rel="stylesheet" href="../css/style.css?v=content-panels-cards-20261023&numerals=cambria-20261121" />
 </head>
 <body class="min-h-screen bg-slate-50 text-navy selection:bg-brand/10 selection:text-brand">
@@ -83,14 +84,63 @@
           <label id="legalContentLabel" for="legalContentEditor">Nội dung</label>
           <textarea id="legalContent" hidden></textarea>
           <div class="legal-editor-shell">
-            <div class="legal-editor-toolbar">
-              <button id="insertLegalImageBtn" type="button">Chèn ảnh vào nội dung</button>
-              <span>JPG, PNG, WebP · tối đa 5 MB/ảnh</span>
+            <fieldset id="legalFormatToolbar" class="legal-editor-toolbar" aria-label="Định dạng nội dung">
+              <div class="legal-format-group legal-type">
+                <div class="legal-picker" data-format="font">
+                  <button type="button" aria-label="Phông chữ" aria-haspopup="listbox" aria-expanded="false" aria-controls="legalFonts"><span>Phông mặc định</span></button>
+                  <div id="legalFonts" role="listbox" aria-label="Phông chữ" tabindex="-1" hidden></div>
+                </div>
+                <div class="legal-picker" data-format="size">
+                  <button type="button" aria-label="Cỡ chữ" aria-haspopup="listbox" aria-expanded="false" aria-controls="legalSizes"><span>12 pt</span></button>
+                  <div id="legalSizes" role="listbox" aria-label="Cỡ chữ" tabindex="-1" hidden></div>
+                </div>
+              </div>
+              <div class="legal-format-group legal-emphasis">
+                <button type="button" class="ql-bold" title="In đậm (Ctrl+B)" aria-label="In đậm (Ctrl+B)"></button>
+                <button type="button" class="ql-italic" title="In nghiêng (Ctrl+I)" aria-label="In nghiêng (Ctrl+I)"></button>
+                <button type="button" class="ql-underline" title="Gạch chân (Ctrl+U)" aria-label="Gạch chân (Ctrl+U)"></button>
+                <button type="button" class="ql-strike" title="Gạch ngang" aria-label="Gạch ngang"></button>
+                <button type="button" class="ql-script" value="sub" title="Chỉ số dưới" aria-label="Chỉ số dưới"></button>
+                <button type="button" class="ql-script" value="super" title="Chỉ số trên" aria-label="Chỉ số trên"></button>
+              </div>
+              <div class="legal-format-group legal-colors">
+                <div class="legal-ink">
+                  <button type="button" data-ink="color" title="Màu chữ" aria-label="Màu chữ" aria-expanded="false" aria-controls="legal-color-palette"></button>
+                  <div id="legal-color-palette" class="legal-palette" role="group" aria-label="Màu chữ" hidden></div>
+                </div>
+                <div class="legal-ink">
+                  <button type="button" data-ink="background" title="Tô sáng" aria-label="Tô sáng" aria-expanded="false" aria-controls="legal-background-palette"></button>
+                  <div id="legal-background-palette" class="legal-palette" role="group" aria-label="Tô sáng" hidden></div>
+                </div>
+              </div>
+              <div class="legal-format-group legal-lists">
+                <div class="legal-picker" data-format="number">
+                  <button type="button" title="Đánh số" aria-label="Đánh số" aria-haspopup="listbox" aria-expanded="false" aria-controls="legalNumbers"></button>
+                  <div id="legalNumbers" role="listbox" aria-label="Kiểu đánh số" hidden></div>
+                </div>
+                <div class="legal-picker" data-format="bullet">
+                  <button type="button" title="Dấu đầu dòng" aria-label="Dấu đầu dòng" aria-haspopup="listbox" aria-expanded="false" aria-controls="legalBullets"></button>
+                  <div id="legalBullets" role="listbox" aria-label="Dấu đầu dòng" hidden></div>
+                </div>
+              </div>
+              <div class="legal-format-group legal-alignment">
+                <button type="button" class="ql-align" value="" title="Căn trái" aria-label="Căn trái"></button>
+                <button type="button" class="ql-align" value="center" title="Căn giữa" aria-label="Căn giữa"></button>
+                <button type="button" class="ql-align" value="right" title="Căn phải" aria-label="Căn phải"></button>
+                <button type="button" class="ql-align" value="justify" title="Căn đều" aria-label="Căn đều"></button>
+              </div>
+              <div class="legal-format-group legal-actions">
+                <button type="button" class="ql-clean" title="Xóa định dạng" aria-label="Xóa định dạng"></button>
+                <button id="insertLegalImageBtn" type="button" title="Chèn ảnh vào nội dung" aria-label="Chèn ảnh vào nội dung">Chèn ảnh</button>
+              </div>
               <input id="legalInlineImage" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
-            </div>
-            <div id="legalContentEditor" class="legal-content-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="legalContentLabel" aria-describedby="legalContentHelp legalEditorNotice" data-placeholder="Viết hoặc dán nội dung từ Word tại đây…"></div>
+            </fieldset>
+            <div id="legalContentEditor" class="legal-content-editor"></div>
           </div>
-          <p id="legalContentHelp" class="legal-editor-help">Đặt con trỏ giữa các đoạn chữ rồi chọn Chèn ảnh vào nội dung. Có thể chèn nhiều ảnh và viết tiếp bên dưới. Giới hạn 30.000 ký tự.</p>
+          <div class="legal-editor-footer">
+            <span id="legalContentHelp">Enter để thêm mục · Shift+Enter để xuống dòng trong cùng mục · Ảnh JPG, PNG, WebP tối đa 5 MB</span>
+            <span id="legalCharacterCount">0 / 30.000 ký tự</span>
+          </div>
           <p id="legalEditorNotice" class="legal-editor-help" role="status" aria-live="polite"></p>
         </div>
         <label class="block text-sm font-semibold text-slate-700">Liên kết văn bản gốc<input id="legalSourceUrl" type="url" maxlength="2000" placeholder="https://..." class="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-brand" /></label>
@@ -197,9 +247,10 @@
   </dialog>
 
   <script src="../js/service-catalog.js?v=clean-urls-20261209"></script>
-  <script src="../js/legal-content.js?v=inline-images-1"></script>
-  <script src="../js/legal-editor.js?v=inline-images-1"></script>
-  <script src="../js/admin.js?v=inline-images-1"></script>
+  <script src="../js/vendor/quill/quill.js?v=2.0.3"></script>
+  <script src="../js/legal-content.js?v=lists-1"></script>
+  <script src="../js/legal-editor.js?v=ink-1"></script>
+  <script src="../js/admin.js?v=toolbar-2"></script>
   <script src="../js/admin-logos.js?v=1"></script>
 </body>
 </html>

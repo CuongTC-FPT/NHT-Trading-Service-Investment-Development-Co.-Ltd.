@@ -1,6 +1,38 @@
 (function (root) {
   "use strict";
 
+  // A range that starts and ends inside one styled span omits that span from
+  // cloneContents(). Rewrap the shared ancestors so a page break keeps its style.
+  function textSlicer(node) {
+    const doc = node.ownerDocument;
+    const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const runs = [];
+    let position = 0;
+    while (walker.nextNode()) {
+      const text = walker.currentNode;
+      if (!text.length) continue;
+      runs.push({ text, start: position, end: position + text.length });
+      position += text.length;
+    }
+    return (start, end) => {
+      const first = runs.find(run => run.end > start);
+      const last = runs.find(run => run.end >= end);
+      const range = doc.createRange();
+      range.setStart(first.text, start - first.start);
+      range.setEnd(last.text, end - last.start);
+      let contents = range.cloneContents();
+      let parent = range.commonAncestorContainer;
+      if (parent.nodeType === Node.TEXT_NODE) parent = parent.parentNode;
+      while (parent !== node) {
+        const wrapper = parent.cloneNode(false);
+        wrapper.append(contents);
+        contents = wrapper;
+        parent = parent.parentNode;
+      }
+      return contents;
+    };
+  }
+
   const mount = (host) => {
     // Keep the original nodes so resizing never paginates already split text.
     const originals = Array.from(host.children).flatMap((node) =>
@@ -69,7 +101,7 @@
         node.remove();
 
         // Images move intact to the next page and are bounded by the paper height.
-        if (node.nodeType !== 1 || node.querySelector("img") || node.matches("img")) {
+        if (node.nodeType !== 1 || !node.textContent || node.querySelector("img") || node.matches("img")) {
           if (body.childNodes.length) addPage();
           body.append(node);
           continue;
@@ -77,14 +109,17 @@
 
         // Split long text at word boundaries, using measured browser layout.
         let tokens = node.textContent.match(/\S+\s*|\s+/gu) || [];
+        const slice = textSlicer(node);
+        let offset = 0;
         while (tokens.length) {
           const fragment = node.cloneNode(false);
+          if (offset && fragment.hasAttribute("data-marker")) fragment.dataset.marker = "";
           body.append(fragment);
           let low = 0;
           let high = tokens.length;
           while (low < high) {
             const middle = Math.ceil((low + high) / 2);
-            fragment.textContent = tokens.slice(0, middle).join("");
+            fragment.replaceChildren(slice(offset, offset + tokens.slice(0, middle).join("").length));
             if (fits()) low = middle;
             else high = middle - 1;
           }
@@ -103,7 +138,9 @@
             low = 1;
             body.append(fragment);
           }
-          fragment.textContent = tokens.splice(0, low).join("");
+          const end = offset + tokens.splice(0, low).join("").length;
+          fragment.replaceChildren(slice(offset, end));
+          offset = end;
           if (tokens.length) addPage();
         }
       }
