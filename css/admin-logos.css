@@ -6,7 +6,36 @@
 .admin-logos__form { display:grid; grid-template-columns:1fr 1fr auto; align-items:end; gap:1rem; }
 .admin-logos label { display:grid; gap:.5rem; font-size:.875rem; font-weight:600; color:#334155; }
 .admin-logos input { min-width:0; width:100%; padding:.7rem; border:1px solid #cbd5e1; border-radius:.75rem; font:inherit; background:#fff; }
-.admin-logos input[type=file] { font-size:.75rem; }
+.admin-logos__form label { min-width:0; }
+.logo-picker {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:.75rem;
+  min-width:0;
+  padding:.375rem;
+  border:1px solid #cbd5e1;
+  border-radius:.75rem;
+  color:#64748b;
+  font-size:.8125rem;
+  font-weight:400;
+}
+.logo-picker__button {
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  flex:none;
+  padding:.375rem .75rem;
+  line-height:1.4;
+  border-radius:.5rem;
+  background:#eaf1fb;
+  color:#1e4072;
+  font-weight:700;
+}
+.logo-picker:hover .logo-picker__button { background:#d9e7fa; }
+.logo-picker:focus-within { outline:2px solid #c4490d; outline-offset:3px; }
+.logo-picker input[type=file] { position:absolute; inset:0; height:100%; opacity:0; cursor:pointer; }
+#partnerLogoFilename { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .admin-logos button { min-height:44px; padding:.65rem 1rem; border:1px solid #cbd5e1; border-radius:.75rem; background:#fff; color:#334155; font-size:.875rem; font-weight:700; cursor:pointer; }
 .admin-logos button[type=submit] { background:#c4490d; color:#fff; border-color:#c4490d; }
 .admin-logos button:disabled { opacity:.55; cursor:wait; }

@@ -6,6 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const notice = document.getElementById("adminLogoNotice");
   const count = document.getElementById("adminLogoCount");
   const file = document.getElementById("partnerLogoFile");
+  const filename = document.getElementById("partnerLogoFilename");
+  const emptyFilename = filename.textContent;
   const name = document.getElementById("partnerLogoName");
   const preview = document.getElementById("partnerLogoPreview");
   const refresh = document.getElementById("refreshLogosBtn");
@@ -53,9 +55,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (previewURL) URL.revokeObjectURL(previewURL);
     previewURL = null; preview.removeAttribute("src"); preview.hidden = true;
   };
+  form.addEventListener("reset", () => {
+    filename.textContent = emptyFilename;
+  });
   file.addEventListener("change", () => {
     clearPreview(); file.setCustomValidity("");
     const image = file.files[0];
+    filename.textContent = image?.name || emptyFilename;
     if (!image) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(image.type) || image.size > 5 * 1024 * 1024) {
       file.setCustomValidity("Chọn ảnh JPG, PNG hoặc WebP, tối đa 5 MB."); file.reportValidity(); return;

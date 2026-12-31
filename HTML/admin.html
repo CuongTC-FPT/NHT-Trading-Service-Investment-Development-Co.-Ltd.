@@ -215,7 +215,16 @@
           <input id="partnerLogoName" name="name" required maxlength="120" placeholder="Ví dụ: Blue Moon" />
         </label>
         <label for="partnerLogoFile">Ảnh logo (JPG, PNG, WebP, tối đa 5 MB)
-          <input id="partnerLogoFile" name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+          <span class="logo-picker">
+            <span class="logo-picker__button" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+              </svg>
+              Chọn ảnh
+            </span>
+            <span id="partnerLogoFilename" aria-hidden="true">Chưa chọn ảnh</span>
+            <input id="partnerLogoFile" name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+          </span>
         </label>
         <button type="submit">Thêm logo</button>
       </form>
