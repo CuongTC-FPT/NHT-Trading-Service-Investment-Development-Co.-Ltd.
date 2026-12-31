@@ -41,8 +41,10 @@
         : [node]);
     const document = host.ownerDocument;
     let frame;
+    let disposed = false;
     let previousWidth;
     const schedule = () => {
+      if (disposed) return;
       root.cancelAnimationFrame(frame);
       frame = root.requestAnimationFrame(paginate);
     };
@@ -159,6 +161,11 @@
       if (host.clientWidth !== previousWidth) schedule();
     });
     observer.observe(host);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      root.cancelAnimationFrame(frame);
+    };
   };
 
   root.NHTLegalPagination = { mount };

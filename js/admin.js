@@ -339,6 +339,46 @@ document.addEventListener("DOMContentLoaded", () => {
   $("consultationRequestDialog")?.addEventListener("click", (event) => {
     if (event.target === $("consultationRequestDialog")) $("consultationRequestDialog").close();
   });
+  const preview = $("legalPreview");
+  $("previewLegalBtn")?.addEventListener("click", () => {
+    const editor = window.NHTLegalEditor;
+    if (editor.isUploading()) {
+      setNotice("legalNotice", "Vui lòng chờ tải ảnh xong để xem trước.");
+      return;
+    }
+    const image = $("legalImage").files[0];
+    const source = $("legalSourceUrl").value.trim();
+    const doc = {
+      title: $("legalTitle").value || "Chưa có tiêu đề",
+      documentNumber: $("legalDocumentNumber").value,
+      issuingBody: $("legalIssuingBody").value,
+      summary: $("legalSummary").value,
+      content: editor.getValue(),
+      imageUrl: image ? URL.createObjectURL(image) : $("legalImageUrl").value,
+      sourceUrl: /^https?:\/\//i.test(source) ? source : "",
+    };
+    const article = preview.querySelector("article");
+    const number = [doc.documentNumber, doc.issuingBody].filter(Boolean).join(" · ");
+    article.innerHTML = `
+      ${doc.imageUrl ? `<img class="legal-document-detail__image" src="${escapeHtml(doc.imageUrl)}" alt="">` : ""}
+      <p class="legal-document-card__number">${escapeHtml(number || "Thông tin pháp lý")}</p>
+      <h1>${escapeHtml(doc.title)}</h1>
+      <p class="legal-document-detail__summary">${escapeHtml(doc.summary)}</p>
+      <div class="legal-document-detail__content">${window.NHTLegalContent.render(doc.content)}</div>`;
+    preview.showModal();
+    preview.querySelector(".page-legal-updates").scrollTop = 0;
+    const link = preview.querySelector(".legal-document-detail__source");
+    link.hidden = !doc.sourceUrl;
+    if (doc.sourceUrl) link.href = doc.sourceUrl;
+    else link.removeAttribute("href");
+    const dispose = window.NHTLegalPagination.mount(article);
+    preview.addEventListener("close", () => {
+      dispose();
+      article.replaceChildren();
+      if (image) URL.revokeObjectURL(doc.imageUrl);
+    }, { once: true });
+  });
+
   $("resetLegalFormBtn")?.addEventListener("click", resetForm);
   $("legalStatusToggle")?.addEventListener("click", () => {
     $("legalStatusMenu")?.classList.contains("hidden") ? openLegalStatusMenu() : closeLegalStatusMenu();
